@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>Smoczy Gang — prototyp 3D</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+  #game{position:fixed;inset:0} canvas{display:block}
+  #hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:8px}
+  .panel{background:#101827cc;border:1px solid #ffffff26;border-radius:12px;padding:9px 11px;backdrop-filter:blur(8px);font-size:12px;line-height:1.35;max-width:48%}
+  #title{font-weight:900;letter-spacing:.08em;font-size:13px;color:#fbbf24}
+  #health{height:7px;width:125px;background:#ffffff24;border-radius:8px;margin-top:5px;overflow:hidden}
+  #healthbar{height:100%;width:100%;background:linear-gradient(90deg,#ef4444,#f97316);border-radius:8px}
+  #quest{max-width:55%;text-align:right}
+  #message{position:fixed;top:24%;left:50%;transform:translateX(-50%);background:#111827df;border:1px solid #fbbf2466;border-radius:12px;padding:10px 15px;text-align:center;font-size:13px;max-width:85%;pointer-events:none;opacity:0;transition:opacity .2s}
+  #controls{position:fixed;inset:auto 0 max(16px,env(safe-area-inset-bottom)) 0;height:150px;pointer-events:none}
+  #stick{position:absolute;left:20px;bottom:5px;width:116px;height:116px;border-radius:50%;background:#ffffff18;border:2px solid #ffffff55;pointer-events:auto;touch-action:none}
+  #nub{position:absolute;width:48px;height:48px;border-radius:50%;left:32px;top:32px;background:#ffffff70;border:2px solid #fff9}
+  .action{position:absolute;right:22px;border:1px solid #ffffff77;color:#fff;background:#172033cc;border-radius:50%;width:66px;height:66px;font-weight:800;font-size:12px;pointer-events:auto;touch-action:none;box-shadow:0 4px 16px #0006}
+  #attack{bottom:15px;background:#8b2b21dd} #magic{right:98px;bottom:70px;background:#43358ddd} #jump{right:100px;bottom:0;width:54px;height:54px;background:#176b61dd}
+  #hint{position:fixed;bottom: max(170px,calc(env(safe-area-inset-bottom) + 165px));left:50%;transform:translateX(-50%);font-size:11px;color:#ffffffb8;text-align:center;pointer-events:none;white-space:nowrap}
+  #start{position:fixed;inset:0;background:linear-gradient(#07111bd9,#101827ee),radial-gradient(circle at 50% 30%,#526b5b,#111827);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+  #start .card{max-width:420px;background:#111827eF;border:1px solid #fbbf2455;border-radius:20px;padding:24px;box-shadow:0 20px 70px #0009}
+  #start h1{margin:0 0 8px;color:#fbbf24;font-size:28px;letter-spacing:.04em}
+  #start p{color:#d1d5db;font-size:14px;line-height:1.5}
+  #start button{border:0;border-radius:12px;background:#d97706;color:#111827;font-weight:900;font-size:16px;padding:14px 22px;margin-top:10px}
+  @media(min-width:800px){#controls{opacity:.82} #hint{bottom:18px;left:50%;}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="panel"><div id="title">SMOCZY GANG</div><div>Życie <span id="hptext">100</span>/100</div><div id="health"><div id="healthbar"></div></div><div>Dusze: <b id="souls">0</b></div></div>
+ <div class="panel" id="quest">MISJA 01<br><b>Oczyść trakt</b><br><span id="questdetail">Pokonaj 3 bandytów w pobliżu wioski.</span></div>
+</div>
+<div id="message"></div>
+<div id="hint">Lewy drążek: ruch • Przeciągnij ekran: obrót kamery</div>
+<div id="controls">
+ <div id="stick"><div id="nub"></div></div>
+ <button class="action" id="attack">ATAK</button>
+ <button class="action" id="magic">OGIEŃ</button>
+ <button class="action" id="jump">SKOK</button>
+</div>
+<div id="start"><div class="card"><h1>SMOCZY GANG</h1><p>Los Santos spotyka Skyrim. Eksploruj górską dolinę, walcz z bandytami mieczem i smoczym ogniem. Prototyp 3D sterowany dotykiem.</p><p><b>Cel:</b> pokonaj 3 bandytów i zdobądź ich dusze.</p><button id="play">WEJDŹ DO DOLINY</button></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const mount=document.getElementById('game');
+if(!window.THREE){document.getElementById('message').textContent='Nie udało się załadować silnika 3D. Sprawdź połączenie z internetem.';return;}
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9bb7c4); scene.fog=new THREE.Fog(0x9bb7c4,35,115);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,220);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,1.7)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xc9e7ff,0x35402d,2.0));
+const sun=new THREE.DirectionalLight(0xffe0ad,2.2);sun.position.set(-25,38,18);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const groundMat=mat(0x526b3b), stone=mat(0x69716c), wood=mat(0x67432a), roof=mat(0x453b35), skin=mat(0xc28b63), armor=mat(0x344452), gold=mat(0xf0b52e), red=mat(0x9e3529);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);
+function box(x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function tree(x,z,h=5){let t=new THREE.Group();let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,h*.45,7),wood);trunk.position.y=h*.22;t.add(trunk);for(let i=0;i<3;i++){let p=new THREE.Mesh(new THREE.ConeGeometry(1.5-i*.25,2.6,7),mat(i%2?0x294c32:0x355d38));p.position.y=h*.48+i*.8;t.add(p)}t.position.set(x,0,z);t.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});scene.add(t)}
+// distant mountains
+for(let i=0;i<18;i++){let a=i/18*Math.PI*2,r=72+Math.random()*12,h=14+Math.random()*20;let m=new THREE.Mesh(new THREE.ConeGeometry(10+Math.random()*7,h,5),mat(i%2?0x667b7c:0x71858a));m.position.set(Math.cos(a)*r,h/2-1,Math.sin(a)*r);m.rotation.y=Math.random()*2;scene.add(m)}
+// path
+const path=new THREE.Mesh(new THREE.PlaneGeometry(13,100),mat(0x8c7956));path.rotation.x=-Math.PI/2;path.position.set(0,.005,-22);scene.add(path);
+for(let i=0;i<48;i++){let x=(Math.random()-.5)*95,z=(Math.random()-.5)*100;if(Math.abs(x)<10&&z<18&&z>-65)continue;tree(x,z,3.8+Math.random()*3)}
+// village
+for(let i=0;i<5;i++){let x=(i-2)*8-3,z=-27-(i%2)*8;box(x,1.5,z,6,3,5,wood);let r=new THREE.Mesh(new THREE.ConeGeometry(4.5,3,4),roof);r.position.set(x,4.5,z);r.rotation.y=Math.PI/4;scene.add(r);box(x,1,z+2.53,1.1,2, .12,mat(0x241b16))}
+box(0,0.65,-39,18,1.3,1,stone);box(-8,1.5,-39,1,3,1,stone);box(8,1.5,-39,1,3,1,stone);
+// player
+const player=new THREE.Group();scene.add(player);
+const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.75,4,8),armor);torso.position.y=1.35;torso.castShadow=true;player.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),skin);head.position.y=2.15;head.castShadow=true;player.add(head);
+const hood=new THREE.Mesh(new THREE.ConeGeometry(.43,.65,8),mat(0x4b3324));hood.position.y=2.55;player.add(hood);
+const sword=new THREE.Mesh(new THREE.BoxGeometry(.12,1.35,.16),mat(0xcbd5d8,.3));sword.position.set(.65,1.25,0);sword.rotation.z=-.35;player.add(sword);
+const grip=new THREE.Mesh(new THREE.BoxGeometry(.18,.35,.2),wood);grip.position.set(.65,.55,0);player.add(grip);
+player.position.set(0,0,9);
+let yaw=0,camYaw=0,health=100,souls=0,kills=0,attackCD=0,fireCD=0,invuln=0,vy=0,onGround=true;
+const enemies=[];
+function makeEnemy(x,z){let g=new THREE.Group();let body=new THREE.Mesh(new THREE.CapsuleGeometry(.43,.72,4,8),red);body.position.y=1.25;g.add(body);let h=new THREE.Mesh(new THREE.SphereGeometry(.3,10,8),skin);h.position.y=2.05;g.add(h);let blade=new THREE.Mesh(new THREE.BoxGeometry(.1,1,.12),stone);blade.position.set(.55,1.1,0);blade.rotation.z=-.3;g.add(blade);g.position.set(x,0,z);g.userData={hp:3,cd:0,alive:true};g.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(g);enemies.push(g)}
+makeEnemy(-5,-9);makeEnemy(5,-16);makeEnemy(1,-32);
+function toast(t){let e=document.getElementById('message');e.textContent=t;e.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.opacity=0,2200)}
+const keys={};let joy={x:0,y:0};let stick=document.getElementById('stick'),nub=document.getElementById('nub'),stickId=null;
+function setJoy(e){let r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,l=Math.hypot(dx,dy),max=42;if(l>max){dx=dx/l*max;dy=dy/l*max}joy.x=dx/max;joy.y=dy/max;nub.style.transform=`translate(${dx}px,${dy}px)`}
+stick.addEventListener('pointerdown',e=>{stickId=e.pointerId;stick.setPointerCapture(stickId);setJoy(e)});
+stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)setJoy(e)});
+function resetJoy(){stickId=null;joy={x:0,y:0};nub.style.transform='translate(0,0)'}
+stick.addEventListener('pointerup',resetJoy);stick.addEventListener('pointercancel',resetJoy);
+let lookId=null,lastX=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientX<150&&e.clientY>innerHeight-180)return;lookId=e.pointerId;lastX=e.clientX;renderer.domElement.setPointerCapture(lookId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId===lookId){camYaw-=(e.clientX-lastX)*.006;lastX=e.clientX}});
+renderer.domElement.addEventListener('pointerup',e=>{if(e.pointerId===lookId)lookId=null});
+document.getElementById('attack').addEventListener('pointerdown',e=>{e.preventDefault();attack()});
+document.getElementById('magic').addEventListener('pointerdown',e=>{e.preventDefault();fire()});
+document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();if(onGround){vy=7;onGround=false}});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '){vy=7;onGround=false}if(e.key==='j')attack();if(e.key==='k')fire()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function hitEnemy(en,damage){if(!en.userData.alive)return;en.userData.hp-=damage;en.scale.setScalar(.9);setTimeout(()=>en.scale.setScalar(1),100);if(en.userData.hp<=0){en.userData.alive=false;scene.remove(en);souls++;kills++;document.getElementById('souls').textContent=souls;toast('Bandyta pokonany! +1 dusza');if(kills>=3){document.getElementById('quest').innerHTML='MISJA ZALICZONA<br><b>Trakt jest bezpieczny</b><br>Wkrótce: nowe zadania i smoczy boss.';toast('MISJA UKOŃCZONA — Dolina jest bezpieczna!')}}}
+function attack(){if(attackCD>0)return;attackCD=.55;sword.rotation.x=-1.2;setTimeout(()=>sword.rotation.x=0,180);let p=new THREE.Vector3();player.getWorldPosition(p);for(let en of enemies){if(!en.userData.alive)continue;let d=en.position.distanceTo(p);if(d<3.2){let dir=new THREE.Vector3().subVectors(en.position,p);let facing=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));if(dir.normalize().dot(facing)>.05)hitEnemy(en,1)}}}
+function fire(){if(fireCD>0)return;fireCD=2.2;let orb=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),new THREE.MeshBasicMaterial({color:0xff6a18}));let dir=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));orb.position.copy(player.position).add(new THREE.Vector3(0,1.5,0)).addScaledVector(dir,1.2);scene.add(orb);let start=orb.position.clone(),travel=0;let tick=()=>{if(!orb.parent)return;let step=dir.clone().multiplyScalar(.75);orb.position.add(step);travel+=.75;for(let en of enemies)if(en.userData.alive&&orb.position.distanceTo(en.position.clone().add(new THREE.Vector3(0,1,0)))<1.5){hitEnemy(en,2);scene.remove(orb);return}if(travel>23){scene.remove(orb);return}requestAnimationFrame(tick)};tick()}
+const clock=new THREE.Clock();
+function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.04);attackCD=Math.max(0,attackCD-dt);fireCD=Math.max(0,fireCD-dt);invuln=Math.max(0,invuln-dt);
+let forward=-(joy.y||0),side=joy.x||0;if(keys.w||keys.arrowup)forward=1;if(keys.s||keys.arrowdown)forward=-1;if(keys.a||keys.arrowleft)side=-1;if(keys.d||keys.arrowright)side=1;
+let mag=Math.hypot(forward,side);if(mag>1){forward/=mag;side/=mag}
+let angle=camYaw;let dx=(Math.sin(angle)*forward+Math.cos(angle)*side)*6*dt,dz=(Math.cos(angle)*forward-Math.sin(angle)*side)*6*dt;
+player.position.x+=dx;player.position.z+=dz;player.position.x=THREE.MathUtils.clamp(player.position.x,-48,48);player.position.z=THREE.MathUtils.clamp(player.position.z,-65,45);
+if(mag>.05)yaw=Math.atan2(dx,dz);player.rotation.y=yaw;
+vy-=18*dt;player.position.y+=vy*dt;if(player.position.y<=0){player.position.y=0;vy=0;onGround=true}
+for(let en of enemies){if(!en.userData.alive)continue;let d=en.position.distanceTo(player.position);if(d<17){let dir=new THREE.Vector3().subVectors(player.position,en.position);dir.y=0;dir.normalize();if(d>1.8)en.position.addScaledVector(dir,dt*1.35);en.rotation.y=Math.atan2(dir.x,dir.z);en.userData.cd-=dt;if(d<2.1&&en.userData.cd<=0&&invuln<=0){health=Math.max(0,health-9);invuln=.8;en.userData.cd=1.1;document.getElementById('hptext').textContent=health;document.getElementById('healthbar').style.width=health+'%';if(health<=0){health=100;player.position.set(0,0,9);toast('Omdlenie! Strażnik odprowadził cię do wioski.')}else toast('Otrzymujesz obrażenia!')}}}
+let target=new THREE.Vector3(player.position.x-Math.sin(camYaw)*9,player.position.y+5.4,player.position.z-Math.cos(camYaw)*9);camera.position.lerp(target,1-Math.pow(.001,dt));camera.lookAt(player.position.x,1.2,player.position.z);
+renderer.render(scene,camera)}
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';toast('Pokonaj trzech bandytów. Uważaj — ruszą na ciebie!');loop()};
+})();
+</script>
+</body></html>
